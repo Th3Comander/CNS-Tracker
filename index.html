@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    
+    <!-- PWA / Add to Home Screen Tags -->
+    <title>CNS Physiology Tracker</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CNS Tracker">
+    <meta name="theme-color" content="#3b82f6">
+    
+    <!-- Inline App Icon (SVG) -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192' fill='none'%3E%3Crect width='192' height='192' rx='48' fill='%233b82f6'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='central' text-anchor='middle' fill='white' font-size='64' font-family='sans-serif' font-weight='bold' dy='.1em'%3ECNS%3C/text%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192' fill='none'%3E%3Crect width='192' height='192' rx='48' fill='%233b82f6'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='central' text-anchor='middle' fill='white' font-size='64' font-family='sans-serif' font-weight='bold' dy='.1em'%3ECNS%3C/text%3E%3C/svg%3E">
+    
+    <!-- Inline Web App Manifest -->
+    <link rel="manifest" href="data:application/manifest+json,{%22name%22:%22CNS Physiology Tracker%22,%22short_name%22:%22CNS Tracker%22,%22start_url%22:%22.%22,%22display%22:%22standalone%22,%22background_color%22:%22#f9fafb%22,%22theme_color%22:%22#3b82f6%22,%22icons%22:[{%22src%22:%22data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192' fill='none'%3E%3Crect width='192' height='192' rx='48' fill='%233b82f6'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='central' text-anchor='middle' fill='white' font-size='64' font-family='sans-serif' font-weight='bold' dy='.1em'%22%3ECNS%3C/text%3E%3C/svg%3E%22,%22sizes%22:%22192x192%22,%22type%22:%22image/svg+xml%22}]}">
+
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter font (for better aesthetics) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        /* Apply Inter font as the default */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div class="max-w-lg mx-auto p-4 min-h-screen">
+        <header class="my-6">
+            <h1 class="text-3xl font-bold text-center text-gray-800">
+                CNS Physiology
+            </h1>
+            <p class="text-center text-gray-600">Your Study Tracker</p>
+        </header>
+
+        <!-- Progress Section -->
+        <div class="mb-6 p-4 bg-white rounded-lg shadow">
+            <div id="progress-text" class="text-sm font-medium text-gray-700 mb-2">
+                Loading...
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-2.5">
+                <div id="progress-bar" class="bg-blue-600 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- Loading Message -->
+        <div id="loading-message" class="text-center text-gray-500 p-4">
+            Loading your schedule...
+        </div>
+
+        <!-- Schedule List -->
+        <div id="schedule-list" class="space-y-4"> <!-- Increased spacing for cards -->
+            <!-- Topics will be dynamically inserted here by JavaScript -->
+        </div>
+    </div>
+
+    <!-- 
+      SCRIPT MOVED HERE - to the end of the body.
+      This version removes ALL Firebase/database code to ensure the schedule displays.
+      Progress is saved to local storage.
+    -->
+    <script>
+        // --- App State ---
+        let allTopics = [];
+        let scheduleByDay = {}; // New: Will store topics grouped by day
+        let completedTopics = new Set();
+        let completedQuizzes = new Set(); // New: To track quizzes
+        const STORAGE_KEY = 'cnsTrackerProgress'; // New: Renamed for clarity
+
+        // --- Data from the user's image ---
+        const scheduleData = [
+            { id: 'topic_1', date: '5-11', day: 'Wednesday', subject: '1. Synaptic transmission and synaptic potential' },
+            { id: 'topic_2', date: '5-11', day: 'Wednesday', subject: '2. Synaptic properties' },
+            { id: 'topic_3', date: '6-11', day: 'Thursday', subject: '3. Processing of signals in nervous system' },
+            { id: 'topic_4', date: '6-11', day: 'Thursday', subject: '4. Sensory acceptors' },
+            { id: 'topic_5', date: '8-11', day: 'Saturday', subject: '5. Sensory coding and somatic sensory pathways' },
+            { id: 'topic_6', date: '8-11', day: 'Saturday', subject: '6. Pain part 1' },
+            { id: 'topic_7', date: '9-11', day: 'Sunday', subject: '7. Pain modulation' },
+            { id: 'topic_8a', date: '9-11', day: 'Sunday', subject: '8A. Sensation from Head & headache' },
+            { id: 'topic_8b', date: '9-11', day: 'Sunday', subject: '8B. Cerebral circulation' },
+            { id: 'revision_1', date: '12-11', day: 'Wednesday', subject: 'Sensory revision', type: 'revision' },
+            { id: 'pharma_1', date: '13-11', day: 'Thursday', subject: 'Pharma: analgesic drugs', type: 'pharma' },
+            { id: 'topic_9', date: '15-11', day: 'Saturday', subject: '9. Stretch reflex part 1' },
+            { id: 'topic_10', date: '15-11', day: 'Saturday', subject: '10. Stretch reflex part 2' },
+            { id: 'topic_11', date: '16-11', day: 'Sunday', subject: '11. Reflex action' },
+            { id: 'topic_12', date: '16-11', day: 'Sunday', subject: '12. Function of cerebral cortex' },
+            { id: 'topic_13', date: '19-11', day: 'Wednesday', subject: '13. Function of basal ganglion' },
+            { id: 'topic_14', date: '19-11', day: 'Wednesday', subject: '14. Cerebellum' },
+            { id: 'pharma_2', date: '20-11', day: 'Thursday', subject: 'Pharma: Medical treatment of the parkinsonism', type: 'pharma' },
+            { id: 'micro_1', date: '20-11', day: 'Thursday', subject: 'Micro: poliomyelitis', type: 'micro' },
+            { id: 'topic_15', date: '22-11', day: 'Saturday', subject: '15. Electrical activities of the brain' },
+            { id: 'topic_16', date: '22-11', day: 'Saturday', subject: '16. Physiology of consciousness and sleep' },
+            { id: 'topic_17', date: '23-11', day: 'Sunday', subject: '17. Physiology of speech' },
+            { id: 'topic_18', date: '23-11', day: 'Sunday', subject: '18. Function of thalamus, hypothalamus and limbic system' },
+            { id: 'topic_19', date: '25-11', day: 'Tuesday', subject: '19. Pyramidal and extrapyramidal system' },
+            { id: 'topic_20', date: '25-11', day: 'Tuesday', subject: '20. Upper and lower motor neuron lesion' },
+            { id: 'topic_21', date: '25-11', day: 'Tuesday', subject: '21. Motor hierarchy of the nervous system' },
+            { id: 'micro_2', date: '26-11', day: 'Wednesday', subject: 'Micro: meningitis', type: 'micro' },
+            { id: 'pharma_3', date: '27-11', day: 'Thursday', subject: 'Pharma: Sedative hypnotics', type: 'pharma' },
+            { id: 'topic_22', date: '29-11', day: 'Saturday', subject: '22. Vision 1' },
+            { id: 'topic_23', date: '29-11', day: 'Saturday', subject: '23. Vision 2' },
+            { id: 'topic_24', date: '30-11', day: 'Sunday', subject: '24. Vision 3' },
+            { id: 'topic_25', date: '30-11', day: 'Sunday', subject: '25. Vision 4' },
+            { id: 'pharma_4', date: '1-12', day: 'Monday', subject: 'Antidepressant', type: 'pharma' },
+            { id: 'pharma_5', date: '1-12', day: 'Monday', subject: 'Mood stabilizer', type: 'pharma' },
+            { id: 'micro_3', date: '3-12', day: 'Wednesday', subject: 'Micro: viral encephalitis', type: 'micro' },
+            { id: 'topic_26', date: '4-12', day: 'Thursday', subject: '26. Hearing 1' },
+            { id: 'topic_27', date: '4-12', day: 'Thursday', subject: '27. Hearing 2' },
+            { id: 'micro_4', date: '6-12', day: 'Saturday', subject: 'Last micro', type: 'micro' },
+            { id: 'pharma_6', date: '7-12', day: 'Sunday', subject: 'Antipsychotic drugs', type: 'pharma' },
+            { id: 'pharma_7', date: '7-12', day: 'Sunday', subject: 'CNS stimulant', type: 'pharma' },
+            { id: 'pharma_8', date: '10-12', day: 'Wednesday', subject: 'Anti-epileptic drugs', type: 'pharma' },
+            { id: 'topic_28', date: '11-12', day: 'Thursday', subject: '28. Taste and olfaction' },
+            { id: 'topic_29', date: '11-12', day: 'Thursday', subject: '29. Diseases with sensory disturbances' },
+        ];
+        allTopics = scheduleData; // Set the global allTopics
+
+        // --- UI Elements ---
+        const scheduleList = document.getElementById('schedule-list');
+        const progressText = document.getElementById('progress-text');
+        const progressBar = document.getElementById('progress-bar');
+        const loadingMessage = document.getElementById('loading-message');
+
+        // --- NEW: Helper function to group topics by day ---
+        function groupScheduleByDay(topics) {
+            const grouped = {};
+            topics.forEach(topic => {
+                const dateKey = topic.date;
+                if (!grouped[dateKey]) {
+                    // Initialize this day's entry
+                    grouped[dateKey] = {
+                        day: topic.day,
+                        date: topic.date,
+                        topics: [],
+                        quizId: `quiz_${dateKey.replace(/-/g, '_')}` // e.g., quiz_5_11
+                    };
+                }
+                // Add the topic to this day's list
+                grouped[dateKey].topics.push({
+                    id: topic.id,
+                    subject: topic.subject,
+                    type: topic.type // Keep type for styling
+                });
+            });
+            return grouped;
+        }
+
+        // --- UI Rendering ---
+        
+        /**
+         * Returns Tailwind classes for different topic types.
+         */
+        function getTopicClasses(type) {
+            switch (type) {
+                case 'pharma':
+                    return 'bg-blue-50 border-l-4 border-blue-400';
+                case 'micro':
+                    return 'bg-cyan-50 border-l-4 border-cyan-400';
+                case 'revision':
+                    return 'bg-yellow-50 border-l-4 border-yellow-400';
+                default:
+                    return 'bg-white border-l-4 border-gray-200';
+            }
+        }
+
+        /**
+         * Renders the entire schedule list and progress bar based on current state.
+         */
+        function renderSchedule() {
+            if (!scheduleList || !progressText || !progressBar) {
+                console.error("Critical UI elements not found. Cannot render schedule.");
+                return; 
+            }
+            
+            // --- Update Overall Progress Bar ---
+            const totalQuizzes = Object.keys(scheduleByDay).length;
+            const totalTopics = allTopics.length;
+            const totalTasks = totalTopics + totalQuizzes;
+            const completedTaskCount = completedTopics.size + completedQuizzes.size;
+            const overallPercentage = totalTasks > 0 ? (completedTaskCount / totalTasks) * 100 : 0;
+            
+            progressText.textContent = `${completedTaskCount} of ${totalTasks} total tasks completed`;
+            progressBar.style.width = `${overallPercentage}%`;
+
+            // Clear and render list
+            scheduleList.innerHTML = ''; // Clear existing items
+            
+            // --- Render Day Cards ("Missions") ---
+            for (const dateKey in scheduleByDay) {
+                const dayData = scheduleByDay[dateKey];
+
+                // --- Calculate Per-Day Progress ---
+                let dayCompletedTasks = 0;
+                dayData.topics.forEach(t => {
+                    if (completedTopics.has(t.id)) dayCompletedTasks++;
+                });
+                if (completedQuizzes.has(dayData.quizId)) dayCompletedTasks++;
+                
+                const dayTotalTasks = dayData.topics.length + 1;
+                const dayPercentage = dayTotalTasks > 0 ? (dayCompletedTasks / dayTotalTasks) * 100 : 0;
+
+                // Create Day Card
+                const dayCard = document.createElement('div');
+                dayCard.className = 'bg-white rounded-lg shadow p-4 space-y-3';
+                
+                // Day Header
+                const dayHeader = document.createElement('h3');
+                dayHeader.className = 'text-lg font-bold text-gray-800 border-b pb-2';
+                dayHeader.textContent = `${dayData.day}, ${dayData.date}`;
+                dayCard.appendChild(dayHeader);
+
+                // Render Topics for the day
+                dayData.topics.forEach(topic => {
+                    const isCompleted = completedTopics.has(topic.id);
+                    const topicItem = createCheckboxItem(
+                        topic.id,
+                        'topic',
+                        topic.subject,
+                        isCompleted,
+                        getTopicClasses(topic.type) // Apply topic-specific style
+                    );
+                    dayCard.appendChild(topicItem);
+                });
+
+                // Render Quiz for the day
+                const isQuizCompleted = completedQuizzes.has(dayData.quizId);
+                const quizItem = createCheckboxItem(
+                    dayData.quizId,
+                    'quiz',
+                    'Quiz Finished',
+                    isQuizCompleted,
+                    'bg-indigo-50 border-l-4 border-indigo-400', // Quiz-specific style
+                    true // Make text bold
+                );
+                quizItem.className += ' border-t mt-3 pt-3'; // Add separator
+                dayCard.appendChild(quizItem);
+
+                // Render Per-Day Progress Bar
+                const dayProgressWrapper = document.createElement('div');
+                dayProgressWrapper.className = 'pt-3';
+                
+                const dayProgressText = document.createElement('div');
+                dayProgressText.className = 'text-sm font-medium text-gray-700 mb-2';
+                dayProgressText.textContent = `${dayCompletedTasks} of ${dayTotalTasks} tasks completed`;
+                
+                const dayProgressBarContainer = document.createElement('div');
+                dayProgressBarContainer.className = 'w-full bg-gray-200 rounded-full h-2';
+                
+                const dayProgressBar = document.createElement('div');
+                dayProgressBar.className = 'bg-green-500 h-2 rounded-full transition-all duration-300';
+                dayProgressBar.style.width = `${dayPercentage}%`;
+
+                dayProgressBarContainer.appendChild(dayProgressBar);
+                dayProgressWrapper.appendChild(dayProgressText);
+                dayProgressWrapper.appendChild(dayProgressBarContainer);
+                dayCard.appendChild(dayProgressWrapper);
+
+                scheduleList.appendChild(dayCard);
+            }
+            
+            // Hide loading message once rendered
+            if (loadingMessage) {
+                loadingMessage.style.display = 'none';
+            }
+        }
+
+        // --- NEW: Helper to create checkbox items ---
+        function createCheckboxItem(id, type, label, isCompleted, bgClass, isBold = false) {
+            const itemDiv = document.createElement('div');
+            itemDiv.className = `flex items-center p-3 rounded-md transition-all duration-200 ${bgClass} ${isCompleted ? 'opacity-60' : 'opacity-100'}`;
+            
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = isCompleted;
+            checkbox.dataset.id = id;
+            checkbox.dataset.type = type; // 'topic' or 'quiz'
+            checkbox.className = 'h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer';
+            
+            const textDiv = document.createElement('div');
+            textDiv.className = 'ml-3 flex-1';
+            
+            const subjectEl = document.createElement('div');
+            subjectEl.textContent = label;
+            subjectEl.className = `text-gray-900 ${isCompleted ? 'line-through' : ''} ${isBold ? 'font-bold' : 'font-medium'}`;
+            
+            textDiv.appendChild(subjectEl);
+            itemDiv.appendChild(checkbox);
+            itemDiv.appendChild(textDiv);
+            
+            return itemDiv;
+        }
+
+        // --- Event Handlers ---
+
+        /**
+         * Handles checkbox click events to update state and save to storage.
+         */
+         function handleCheckboxChange(e) {
+            const target = e.target;
+            if (target.type !== 'checkbox' || !target.dataset.id || !target.dataset.type) return;
+
+            const id = target.dataset.id;
+            const type = target.dataset.type;
+            const isChecked = target.checked;
+
+            if (type === 'topic') {
+                if (isChecked) {
+                    completedTopics.add(id);
+                } else {
+                    completedTopics.delete(id);
+                }
+            } else if (type === 'quiz') {
+                if (isChecked) {
+                    completedQuizzes.add(id);
+                } else {
+                    completedQuizzes.delete(id);
+                }
+            }
+            
+            // Re-render UI immediately for responsiveness
+            renderSchedule();
+            
+            // Asynchronously save to Local Storage
+            saveProgress();
+        }
+
+        /**
+         * Saves the current `completedTopics` Set to Local Storage.
+         */
+        function saveProgress() {
+            try {
+                const dataToSave = JSON.stringify({
+                    completedTopics: Array.from(completedTopics),
+                    completedQuizzes: Array.from(completedQuizzes)
+                });
+                localStorage.setItem(STORAGE_KEY, dataToSave);
+                console.log("Progress saved to local storage.");
+            } catch (error) {
+                console.error("Error saving progress to local storage:", error);
+            }
+        }
+        
+        /**
+         * Loads progress from Local Storage.
+         */
+        function loadProgress() {
+            try {
+                const savedData = localStorage.getItem(STORAGE_KEY);
+                if (savedData) {
+                    const data = JSON.parse(savedData);
+                    // Handle both old and new data structures
+                    if (Array.isArray(data)) {
+                        // Old format: just topics
+                        completedTopics = new Set(data);
+                        completedQuizzes = new Set();
+                    } else {
+                        // New format: object with topics and quizzes
+                        completedTopics = new Set(data.completedTopics || []);
+                        completedQuizzes = new Set(data.completedQuizzes || []);
+                    }
+                    console.log("Progress loaded from local storage.");
+                }
+            } catch (error) {
+                console.error("Error loading progress from local storage:", error);
+                completedTopics = new Set(); // Start fresh if data is corrupt
+                completedQuizzes = new Set();
+            }
+        }
+        
+        // --- App Start ---
+        // We are at the end of the body, so we can run immediately.
+        
+        // Attach the main event listener using delegation
+        if (scheduleList) {
+            scheduleList.addEventListener('change', handleCheckboxChange);
+        } else {
+            console.error("Schedule list element not found! Check your HTML IDs.");
+        }
+
+        // Group the schedule data by day
+        scheduleByDay = groupScheduleByDay(allTopics);
+
+        // Load any saved progress from local storage
+        loadProgress();
+
+        // Render the schedule immediately
+        renderSchedule();
+
+    </script>
+</body>
+</html>
